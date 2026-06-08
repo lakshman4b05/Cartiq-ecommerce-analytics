@@ -288,6 +288,10 @@ def render_sidebar(df=None):
             st.session_state["f_status"] = st.selectbox("Order Status",stts,key="sb_status")
 
         st.markdown("---")
+        if st.button("🔄 Change Dataset", use_container_width=True, key="reset_data"):
+            st.session_state.ecom_df = None
+            st.session_state.page    = "home"
+            st.rerun()
         st.markdown("""
         <div style="text-align:center;color:#555;font-size:0.72rem;">
             CartIQ v1.0 · Streamlit + Plotly + sklearn
@@ -995,17 +999,116 @@ def show_insights(df):
 
 
 # ─────────────────────────────────────────────
+# DATA LOADER SECTION
+# ─────────────────────────────────────────────
+def show_data_loader():
+    st.markdown("""
+    <div class="hero-banner">
+        <h1>🛒 CartIQ</h1>
+        <p>E-Commerce Intelligence Platform</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.markdown("### 📂 Load Your Dataset")
+    lc1, lc2, lc3 = st.columns(3)
+
+    with lc1:
+        st.markdown("""
+        <div style="background:#0d1117;border:1px solid #00ff8844;border-radius:12px;padding:1.2rem;text-align:center;">
+            <div style="font-size:2rem;">📁</div>
+            <p style="color:#00ff88;font-weight:700;margin:0.3rem 0;">Upload CSV</p>
+            <p style="color:#888;font-size:0.8rem;">Upload your own e-commerce orders CSV</p>
+        </div>""", unsafe_allow_html=True)
+        st.markdown("<br>", unsafe_allow_html=True)
+        uploaded = st.file_uploader("Upload CSV", type=["csv"], key="csv_upload", label_visibility="collapsed")
+        if uploaded:
+            try:
+                df = pd.read_csv(uploaded)
+                df["OrderDate"] = pd.to_datetime(df["OrderDate"], errors="coerce")
+                df["Month"]     = df["OrderDate"].dt.to_period("M").astype(str)
+                df["Quarter"]   = df["OrderDate"].dt.to_period("Q").astype(str)
+                df["DayOfWeek"] = df["OrderDate"].dt.day_name()
+                st.session_state.ecom_df = df
+                st.success(f"✅ Loaded **{len(df):,}** rows × **{len(df.columns)}** columns")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Upload error: {e}")
+
+    with lc2:
+        st.markdown("""
+        <div style="background:#0d1117;border:1px solid #00ff8844;border-radius:12px;padding:1.2rem;text-align:center;">
+            <div style="font-size:2rem;">📄</div>
+            <p style="color:#00ff88;font-weight:700;margin:0.3rem 0;">Sample Dataset</p>
+            <p style="color:#888;font-size:0.8rem;">Use the included ecommerce_dataset.csv (5,000 orders)</p>
+        </div>""", unsafe_allow_html=True)
+        st.markdown("<br>", unsafe_allow_html=True)
+        import os
+        sample_path = os.path.join(os.path.dirname(__file__), "ecommerce_dataset.csv")
+        if st.button("📄 Load Sample CSV", use_container_width=True, key="load_sample"):
+            try:
+                df = pd.read_csv(sample_path)
+                df["OrderDate"] = pd.to_datetime(df["OrderDate"], errors="coerce")
+                df["Month"]     = df["OrderDate"].dt.to_period("M").astype(str)
+                df["Quarter"]   = df["OrderDate"].dt.to_period("Q").astype(str)
+                df["DayOfWeek"] = df["OrderDate"].dt.day_name()
+                st.session_state.ecom_df = df
+                st.success(f"✅ Loaded sample dataset — {len(df):,} orders ready!")
+                st.rerun()
+            except Exception as e:
+                st.error(f"Could not load sample file: {e}")
+
+    with lc3:
+        st.markdown("""
+        <div style="background:#0d1117;border:1px solid #00ff8844;border-radius:12px;padding:1.2rem;text-align:center;">
+            <div style="font-size:2rem;">⚡</div>
+            <p style="color:#00ff88;font-weight:700;margin:0.3rem 0;">Auto-Generate</p>
+            <p style="color:#888;font-size:0.8rem;">Instantly generate a fresh 5,000-order synthetic dataset</p>
+        </div>""", unsafe_allow_html=True)
+        st.markdown("<br>", unsafe_allow_html=True)
+        if st.button("⚡ Generate Dataset", type="primary", use_container_width=True, key="gen_data"):
+            with st.spinner("Generating dataset..."):
+                st.session_state.ecom_df = generate_ecom_data()
+            st.success("✅ 5,000 synthetic orders generated!")
+            st.rerun()
+
+    # Show CSV preview & download
+    st.markdown("---")
+    st.markdown("### 📥 Download Sample Dataset")
+    st.caption("Use this CSV to test the dashboard — upload it via the Upload CSV option above.")
+    import os
+    sample_path = os.path.join(os.path.dirname(__file__), "ecommerce_dataset.csv")
+    if os.path.exists(sample_path):
+        with open(sample_path, "rb") as f:
+            st.download_button(
+                "⬇️ Download ecommerce_dataset.csv",
+                data=f,
+                file_name="ecommerce_dataset.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        # Preview
+        preview = pd.read_csv(sample_path)
+        st.markdown(f"**Preview** — {len(preview):,} rows × {len(preview.columns)} columns")
+        st.dataframe(preview.head(10), use_container_width=True)
+
+
+# ─────────────────────────────────────────────
 # MAIN
 # ─────────────────────────────────────────────
 def main():
-    if st.session_state.ecom_df is None:
-        with st.spinner("⚡ Generating 5,000-order e-commerce dataset..."):
-            st.session_state.ecom_df = generate_ecom_data()
-
-    df   = st.session_state.ecom_df
     page = st.session_state.page
 
+    # Show loader if no data yet
+    if st.session_state.ecom_df is None:
+        render_sidebar(None)
+        show_data_loader()
+        return
+
+    df = st.session_state.ecom_df
+
     render_sidebar(df)
+
+    page = st.session_state.page
 
     if page == "home":
         show_home(df)
